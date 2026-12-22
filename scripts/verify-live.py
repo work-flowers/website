@@ -468,6 +468,27 @@ def main():
                  "perl -0777 -ne 'print $1 if /<style id=\"bullet-theme\">(.*?)<\\/style>/s' "
                  f"> {THEME_BASELINE.name}")
 
+    # ---- 10. every price on /pricing/ has AUD and USD amounts ------------
+    # The currency switcher hides itself when it meets an S$ price it has no
+    # row for, so an edit in Notion would quietly drop AUD and USD.
+    bundle = (git_show(audit_sha, "bullet_bundle.js") or b"").decode("utf-8", "replace")
+    table = re.search(r"var PRICES = \{(.*?)\n  \};", bundle, re.S)
+    if "/pricing/" in pages and table:
+        priced = set(re.findall(r"^\s*'([\d,]+)':", table.group(1), re.M))
+        body = pages["/pricing/"].split("</head>")[-1]
+        body = re.sub(r"<(script|style)\b.*?</\1>", "", body, flags=re.S)
+        shown = set(re.findall(r"(?<![A-Za-z])S\$(\d[\d,]*\d|\d)", body))
+        if shown - priced:
+            rep.fail("every /pricing/ price has AUD and USD amounts",
+                     "no row in PRICES (bullet_bundle.js) for: " +
+                     ", ".join("S$" + x for x in sorted(shown - priced)) +
+                     "\nthe currency switcher is hidden until each one has a row.")
+        elif not shown:
+            rep.fail("every /pricing/ price has AUD and USD amounts",
+                     "found no S$ prices on the page — has the price format changed?")
+        else:
+            rep.ok("every /pricing/ price has AUD and USD amounts", f"{len(shown)} amounts")
+
     rep.render()
     n_fail = sum(1 for s, _, _ in rep.rows if s == "fail")
     n_warn = sum(1 for s, _, _ in rep.rows if s == "warn")
