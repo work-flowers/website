@@ -1272,6 +1272,185 @@ if (window.top === window.self && wfIsSite && !wfIsEditor) {
 })();
 
 /* =======================================================================
+   Pricing page currency switcher — /pricing/
+
+   The page is authored in Notion in Singapore dollars. This adds an
+   SGD / AUD / USD switch above the service tabs and rewrites every
+   "S$" price on the page, tab prices included, to the chosen currency.
+
+   PRICES are fixed prices, not conversions: each one is what we invoice
+   in that currency, so change them here deliberately and review them
+   every few months. Rates when set (22 Dec 2026): S$1 = A$1.18 and
+   US$0.77.
+
+   Every S$ amount in Notion needs a row. If one is missing, the switch
+   is not shown and the page stays in SGD, rather than mixing currencies;
+   scripts/verify-live.py fails and names the missing amount.
+
+   SGD is the default, and is what the server-rendered page and the meta
+   description carry. The choice is kept in localStorage.
+   ======================================================================= */
+(function () {
+  if (document.body.id !== 'page-pricing') return;
+
+  // Keyed by the SGD amount as written in Notion.
+  var PRICES = {
+    '300':    { AUD: '360',    USD: '240' },
+    '750':    { AUD: '900',    USD: '600' },
+    '1,000':  { AUD: '1,200',  USD: '800' },
+    '1,500':  { AUD: '1,800',  USD: '1,200' },
+    '2,000':  { AUD: '2,400',  USD: '1,600' },
+    '3,000':  { AUD: '3,600',  USD: '2,400' },
+    '4,000':  { AUD: '4,800',  USD: '3,200' },
+    '5,000':  { AUD: '6,000',  USD: '4,000' },
+    '8,000':  { AUD: '9,600',  USD: '6,400' },
+    '10,000': { AUD: '12,000', USD: '8,000' }
+  };
+  var CURRENCIES = [
+    { code: 'SGD', name: 'Singapore dollars' },
+    { code: 'AUD', name: 'Australian dollars', symbol: 'A$' },
+    { code: 'USD', name: 'US dollars',         symbol: 'US$' }
+  ];
+  var KEY = 'wf-currency';
+  // The leading group keeps "US$800" from being read as "S$800".
+  var PRICE = /(^|[^A-Za-z])S\$(\d[\d,]*\d|\d)/g;
+
+  var current = 'SGD';
+  var originals = new WeakMap(); // node -> { sgd: authored text, shown: what we wrote }
+
+  function known(code) {
+    return CURRENCIES.some(function (c) { return c.code === code; });
+  }
+
+  // Storage throws when cookies are blocked; the switch still works, unsaved.
+  function load() {
+    try { return localStorage.getItem(KEY); } catch (e) { return null; }
+  }
+  function save(code) {
+    try { localStorage.setItem(KEY, code); } catch (e) {}
+  }
+
+  // Text nodes, plus title attributes: Bullet repeats each heading's text in
+  // its title, so the hover tooltip would otherwise keep the SGD price.
+  function priceNodes(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var candidates = [], n;
+    while ((n = walker.nextNode())) {
+      if (!/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)) candidates.push(n);
+    }
+    Array.prototype.forEach.call(root.querySelectorAll('[title*="$"]'), function (el) {
+      candidates.push(el.getAttributeNode('title'));
+    });
+    return candidates.filter(function (n) {
+      var o = originals.get(n);
+      // Text that is no longer what we wrote was re-rendered by Bullet.
+      if (!o || o.shown !== n.nodeValue) {
+        if (n.nodeValue.search(PRICE) === -1) return false;
+        originals.set(n, { sgd: n.nodeValue, shown: n.nodeValue });
+      }
+      return true;
+    });
+  }
+
+  function allPriced(nodes) {
+    return nodes.every(function (n) {
+      var ok = true;
+      originals.get(n).sgd.replace(PRICE, function (m, pre, amount) {
+        if (!Object.prototype.hasOwnProperty.call(PRICES, amount)) ok = false;
+        return m;
+      });
+      return ok;
+    });
+  }
+
+  function render(nodes) {
+    var symbol = CURRENCIES.filter(function (c) { return c.code === current; })[0].symbol;
+    nodes.forEach(function (n) {
+      var o = originals.get(n);
+      var text = current === 'SGD' ? o.sgd : o.sgd.replace(PRICE, function (m, pre, amount) {
+        return pre + symbol + PRICES[amount][current];
+      });
+      o.shown = text;
+      if (n.nodeValue !== text) n.nodeValue = text;
+    });
+  }
+
+  function makeSwitch() {
+    var box = document.createElement('div');
+    box.className = 'wf-currency';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Show prices in');
+
+    var label = document.createElement('span');
+    label.className = 'wf-currency-label';
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = 'Show prices in';
+    box.appendChild(label);
+
+    var set = document.createElement('div');
+    set.className = 'wf-currency-options';
+    CURRENCIES.forEach(function (c) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wf-currency-option';
+      b.setAttribute('data-currency', c.code);
+      b.setAttribute('aria-label', c.code + ', ' + c.name);
+      b.textContent = c.code;
+      set.appendChild(b);
+    });
+    box.appendChild(set);
+
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('.wf-currency-option');
+      if (!b) return;
+      current = b.getAttribute('data-currency');
+      save(current);
+      sync();
+    });
+    return box;
+  }
+
+  function sync() {
+    var inner = document.querySelector('.notion-page-content-inner');
+    if (!inner) return;
+    var nodes = priceNodes(inner);
+    var box = inner.querySelector('.wf-currency');
+
+    if (!nodes.length || !allPriced(nodes)) {
+      current = 'SGD';
+      render(nodes);
+      if (box) box.remove();
+      return;
+    }
+
+    if (!box) {
+      // Above the tabs, or above the first section if the tabs did not build.
+      var anchor = inner.querySelector('.wf-tabs') ||
+        Array.prototype.filter.call(inner.children, function (el) {
+          return el.classList.contains('notion-text') && el.textContent.trim().charAt(0) === '●';
+        })[0];
+      if (!anchor) return;
+      box = makeSwitch();
+      inner.insertBefore(box, anchor);
+    }
+    Array.prototype.forEach.call(box.querySelectorAll('.wf-currency-option'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-currency') === current ? 'true' : 'false');
+    });
+    render(nodes);
+  }
+
+  var saved = load();
+  if (known(saved)) current = saved;
+  sync();
+
+  // Bullet may hydrate, and the tabs may build, after we run. sync() is
+  // idempotent, and it settles: a pass with nothing to change adds no nodes.
+  var observer = new MutationObserver(sync);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(function () { observer.disconnect(); }, 8000);
+})();
+
+/* =======================================================================
    Video gallery — play in place (/videos/)
    =======================================================================
    The YouTube Videos database is embedded on /videos/ as a gallery.

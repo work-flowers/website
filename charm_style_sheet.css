@@ -2756,9 +2756,9 @@ body.pricing .notion-simple-table td.notion-simple-table-data-cell {
 body.pricing .notion-simple-table td.notion-simple-table-data-cell:first-child { padding-left: 0; }
 body.pricing .notion-simple-table td.notion-simple-table-data-cell:last-child { padding-right: 0; }
 body.pricing .notion-simple-table tr:first-child > td:nth-child(1) { width: 15% !important; }
-body.pricing .notion-simple-table tr:first-child > td:nth-child(2) { width: 45% !important; }
+body.pricing .notion-simple-table tr:first-child > td:nth-child(2) { width: 42% !important; }
 body.pricing .notion-simple-table tr:first-child > td:nth-child(3) { width: 27% !important; }
-body.pricing .notion-simple-table tr:first-child > td:nth-child(4) { width: 13% !important; }
+body.pricing .notion-simple-table tr:first-child > td:nth-child(4) { width: 16% !important; }
 
 body.pricing .notion-simple-table tr:first-child > td.notion-simple-table-data-cell {
   padding-top: 0;
@@ -2945,10 +2945,18 @@ body.pricing[data-wf-tab="notion"]  [data-wf-panel]:not([data-wf-panel="notion"]
 body.pricing[data-wf-tab="lovable"] [data-wf-panel]:not([data-wf-panel="lovable"]) { display: none !important; }
 body.pricing[data-wf-tab] .wf-panel-eyebrow { display: none !important; }
 
+body.pricing { --wf-pricing-gutter: 100px; }
+@media screen and (max-width: 1024px) { body.pricing { --wf-pricing-gutter: 32px; } }
+@media screen and (max-width: 800px) { body.pricing { --wf-pricing-gutter: 20px; } }
+
 body.pricing .wf-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  /* Inset by the page gutter (§2's padding on every top-level block), as a
+     width: padding would run the rule underneath out to the page edge. */
+  width: calc(100% - 2 * var(--wf-pricing-gutter));
+  align-self: center;
   margin: 48px 0 40px;
   padding: 0;
   border-bottom: 2px solid var(--wf-indigo);
@@ -3012,6 +3020,58 @@ body.pricing .wf-tab[aria-selected="true"] .wf-tab-price { color: var(--wf-indig
   body.pricing .wf-tab-label { font-size: 0.875rem; }
   body.pricing .wf-tab-line { display: none; }
   body.pricing .wf-tab-price { margin-top: 2px; font-size: 10px; letter-spacing: 0.04em; }
+}
+
+/* ---- Currency switcher ----------------------------------------------
+   Built by the "Pricing page currency switcher" section of
+   bullet_bundle.js, directly above the service tabs.
+   -------------------------------------------------------------------- */
+body.pricing .wf-currency {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 40px 0 0;
+  font-family: var(--wf-sans);
+}
+body.pricing .wf-currency + .wf-tabs { margin-top: 20px; }
+body.pricing .wf-currency-label {
+  font-size: 0.9375rem;
+  color: var(--wf-fg-muted);
+}
+body.pricing .wf-currency-options {
+  display: inline-flex;
+  border: 1px solid var(--wf-indigo);
+  border-radius: 8px;
+  overflow: hidden;
+}
+body.pricing .wf-currency-option {
+  appearance: none;
+  min-width: 56px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--wf-indigo);
+  background: var(--wf-paper);
+  border: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+body.pricing .wf-currency-option + .wf-currency-option { border-left: 1px solid var(--wf-indigo); }
+body.pricing .wf-currency-option:hover { background: #EAF4FD; }
+body.pricing .wf-currency-option:focus-visible { outline: 2px solid var(--wf-azure); outline-offset: -4px; }
+body.pricing .wf-currency-option[aria-pressed="true"] {
+  color: var(--wf-paper);
+  background: var(--wf-indigo);
+}
+
+@media screen and (max-width: 699px) {
+  body.pricing .wf-currency { justify-content: space-between; margin-top: 28px; }
 }
 
 /* ================================================================
